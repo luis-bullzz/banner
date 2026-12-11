@@ -34,9 +34,10 @@
 
     /* mobile image overlay */
     ".jx-mobile{display:none;position:fixed;inset:0;z-index:2147483647;",
-    "background:#000;cursor:pointer;",
+    "background:#000;cursor:pointer;text-decoration:none;",
+    "-webkit-tap-highlight-color:transparent;",
     "align-items:center;justify-content:center}",
-    ".jx-mobile img{display:block;width:100vw;max-width:100vw;height:auto}",
+    ".jx-mobile img{display:block;width:100vw;max-width:100vw;height:auto;pointer-events:none}",
 
     /* breakpoint switch */
     "@media " + MOBILE_MQ + "{.jx-article{display:none!important}.jx-mobile{display:flex!important}}"
@@ -95,26 +96,32 @@
       '</div>' +
     '</div>';
 
-  /* ---------- mobile image ---------- */
-  var mobile = document.createElement("div");
+  /* ---------- redirect target (tracking params preserved) ---------- */
+  function buildUrl() {
+    var qs = "";
+    try { qs = window.top.location.search; } catch (e) { qs = window.location.search; }
+    if (!qs) { qs = window.location.search; }
+    return BASE + (qs ? (BASE.indexOf("?") > -1 ? "&" + qs.slice(1) : qs) : "");
+  }
+
+  /* ---------- mobile image (native link = reliable tap + iframe break-out) ---------- */
+  var mobile = document.createElement("a");
   mobile.className = "jx-root jx-mobile";
+  mobile.target = "_top";              /* break out of any iframe to the real top window */
+  mobile.rel = "noopener";
+  mobile.href = buildUrl();            /* native navigation if JS is blocked */
   var img = document.createElement("img");
   img.src = IMG;
   img.alt = "";
   mobile.appendChild(img);
 
-  /* ---------- redirect with tracking params (mobile only) ---------- */
-  function go() {
-    var qs = "";
-    try { qs = window.top.location.search; } catch (e) { qs = window.location.search; }
-    var url = BASE + (qs ? (BASE.indexOf("?") > -1 ? "&" + qs.slice(1) : qs) : "");
-    try { window.top.location.href = url; } catch (e) { window.location.href = url; }
-  }
-  mobile.addEventListener("click", go);
+  /* keep href fresh in case the page URL/params change after load; no preventDefault,
+     so the browser's native target="_top" navigation always drives the redirect */
+  mobile.addEventListener("click", function () { mobile.href = buildUrl(); });
 
-  /* ---------- mount ---------- */
+  /* ---------- mount (append to body so no transformed container clips the overlay) ---------- */
   function place() {
-    var parent = (me && me.parentNode) ? me.parentNode : document.body;
+    var parent = document.body || document.documentElement;
     parent.appendChild(article);
     parent.appendChild(mobile);
   }
