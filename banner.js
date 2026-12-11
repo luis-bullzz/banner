@@ -96,18 +96,29 @@
       '</div>' +
     '</div>';
 
-  /* ---------- redirect target (tracking params preserved) ---------- */
+  /* ---------- redirect target (recover tracking params even inside a cross-origin iframe) ---------- */
+  function trackingSearch() {
+    /* 1) same-origin top window (not the sandbox case, but cheap to try) */
+    try { if (window.top && window.top.location && window.top.location.search) return window.top.location.search; } catch (e) {}
+    /* 2) the embedding page URL via the referrer (works when formgrid forwards it) */
+    try {
+      if (document.referrer) {
+        var i = document.referrer.indexOf("?");
+        if (i > -1) return document.referrer.slice(i);
+      }
+    } catch (e) {}
+    /* 3) this frame's own URL (formgrid may forward parent params onto the iframe src) */
+    return window.location.search || "";
+  }
   function buildUrl() {
-    var qs = "";
-    try { qs = window.top.location.search; } catch (e) { qs = window.location.search; }
-    if (!qs) { qs = window.location.search; }
+    var qs = trackingSearch();
     return BASE + (qs ? (BASE.indexOf("?") > -1 ? "&" + qs.slice(1) : qs) : "");
   }
 
-  /* ---------- mobile image (native link = reliable tap + iframe break-out) ---------- */
+  /* ---------- mobile image (opens offer in a new tab; the only redirect a formgrid sandbox allows) ---------- */
   var mobile = document.createElement("a");
   mobile.className = "jx-root jx-mobile";
-  mobile.target = "_top";              /* break out of any iframe to the real top window */
+  mobile.target = "_blank";            /* new tab / popup (requires "Allow sandboxed popups") */
   mobile.rel = "noopener";
   mobile.href = buildUrl();            /* native navigation if JS is blocked */
   var img = document.createElement("img");
