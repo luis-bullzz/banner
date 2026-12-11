@@ -12,6 +12,10 @@
   css.textContent = [
     /* shared reset for our containers */
     ".jx-root *{box-sizing:border-box}",
+    /* kill the iframe's default white page so nothing shows around our content */
+    "html,body{margin:0!important;padding:0!important}",
+    "@media (max-width:768px){html,body{background:#000!important;overflow:hidden!important}}",
+    "@media (min-width:769px){html,body{background:#fff!important}}",
 
     /* desktop article overlay */
     ".jx-article{position:fixed;inset:0;z-index:2147483646;overflow-y:auto;",
