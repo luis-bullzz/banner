@@ -100,23 +100,68 @@
       '</div>' +
     '</div>';
 
-  /* ---------- redirect target (recover tracking params even inside a cross-origin iframe) ---------- */
-  function trackingSearch() {
-    /* 1) same-origin top window (not the sandbox case, but cheap to try) */
-    try { if (window.top && window.top.location && window.top.location.search) return window.top.location.search; } catch (e) {}
-    /* 2) the embedding page URL via the referrer (works when formgrid forwards it) */
+  /* ---------- tracking params ----------
+     The banner runs in a sandboxed, opaque-origin iframe, so it CANNOT read the
+     parent page's URL. The only reliable channel is params injected into this
+     script's own src by formgrid merge tags, e.g.
+       <script src=".../banner.js?gclid={{gclid}}&campaignid={{campaignid}}"></script>
+     or a global set before the script: window.JX_PARAMS = { gclid:"{{gclid}}", ... }
+     Unsubstituted merge tags (still containing { } ) and empty values are dropped. */
+  function isPlaceholder(v) {
+    return !v || /[{}]/.test(v) || /%7B|%7D/i.test(v);
+  }
+  function paramsFromSearch(search) {
+    var out = [];
+    if (!search) return out;
+    search = String(search).replace(/^\?/, "");
+    search.split("&").forEach(function (pair) {
+      if (!pair) return;
+      var eq = pair.indexOf("=");
+      var k = eq > -1 ? pair.slice(0, eq) : pair;
+      var v = eq > -1 ? pair.slice(eq + 1) : "";
+      if (k === "_jxcb") return;                 /* ignore any cache-buster */
+      if (isPlaceholder(decodeURIComponent(v)) || isPlaceholder(v)) return;
+      out.push(k + "=" + v);
+    });
+    return out;
+  }
+  function trackingParams() {
+    /* 1) explicit global object, e.g. window.JX_PARAMS = { gclid:"...", ... } */
     try {
-      if (document.referrer) {
-        var i = document.referrer.indexOf("?");
-        if (i > -1) return document.referrer.slice(i);
+      var P = window.JX_PARAMS;
+      if (P && typeof P === "object") {
+        var arr = [];
+        for (var k in P) {
+          if (!Object.prototype.hasOwnProperty.call(P, k)) continue;
+          var v = P[k] == null ? "" : String(P[k]);
+          if (isPlaceholder(v)) continue;
+          arr.push(encodeURIComponent(k) + "=" + encodeURIComponent(v));
+        }
+        if (arr.length) return arr;
       }
     } catch (e) {}
-    /* 3) this frame's own URL (formgrid may forward parent params onto the iframe src) */
-    return window.location.search || "";
+    /* 2) params appended to THIS script's src (formgrid merge tags) */
+    try {
+      if (me && me.src) {
+        var i = me.src.indexOf("?");
+        if (i > -1) { var a = paramsFromSearch(me.src.slice(i)); if (a.length) return a; }
+      }
+    } catch (e) {}
+    /* 3) same-origin parent (only when not sandboxed) */
+    try { var b = paramsFromSearch(window.top.location.search); if (b.length) return b; } catch (e) {}
+    /* 4) referrer (only when the embedder forwards it) */
+    try {
+      if (document.referrer) {
+        var q = document.referrer.indexOf("?");
+        if (q > -1) { var c = paramsFromSearch(document.referrer.slice(q)); if (c.length) return c; }
+      }
+    } catch (e) {}
+    /* 5) this frame's own URL */
+    return paramsFromSearch(window.location.search);
   }
   function buildUrl() {
-    var qs = trackingSearch();
-    return BASE + (qs ? (BASE.indexOf("?") > -1 ? "&" + qs.slice(1) : qs) : "");
+    var p = trackingParams();
+    return BASE + (p.length ? (BASE.indexOf("?") > -1 ? "&" : "?") + p.join("&") : "");
   }
 
   /* ---------- mobile image (opens offer in a new tab; the only redirect a formgrid sandbox allows) ---------- */
